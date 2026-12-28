@@ -1,0 +1,943 @@
+<title>منظم كروم</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="منظم شخصي عربي لإدارة المصاريف والمهام والاشتراكات وجدول الدوام. تطبيق مالي مشابه لمفلح مع تتبع الأكل اليومي وتحليل رسائل البنك والميزانية الشهرية. Personal Arabic organizer for expense tracking, tasks, subscriptions and work schedule.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&family=Tajawal:wght@400;500;700;800&display=swap">
+
+<style>
+/* Layout: full-screen app, pill nav, dark emerald committed theme */
+:root {
+  --bg: #0b1a14;
+  --bg-card: #132920;
+  --bg-elevated: #1a3328;
+  --accent: #34d399;
+  --accent-10: rgba(52,211,153,.08);
+  --accent-20: rgba(52,211,153,.18);
+  --text: #dff0e6;
+  --text-2: #7da892;
+  --text-3: #3d6b56;
+  --danger: #ef4444;
+  --danger-10: rgba(239,68,68,.1);
+  --warning: #eab308;
+  --border: rgba(52,211,153,.1);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --pill: 28px;
+  color-scheme: dark;
+}
+html { height: 100% }
+body {
+  height: 100%;
+  direction: rtl;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+  overflow: hidden;
+}
+* { box-sizing: border-box; margin: 0 }
+h1,h2,h3 { font-family: 'Cairo','Tajawal', sans-serif }
+
+#app { display: flex; flex-direction: column; height: 100% }
+main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); scroll-behavior: smooth }
+.page { padding-block: 16px; display: flex; flex-direction: column; gap: 16px }
+
+.page-header { display: flex; justify-content: space-between; align-items: baseline; padding-block-end: 4px }
+.page-header h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.01em }
+.page-header .date { font-size: .82rem; color: var(--text-2) }
+
+.card {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 20px;
+}
+
+/* Food tracker */
+.food-card { display: flex; align-items: center; gap: 20px }
+.progress-wrap { position: relative; width: 110px; height: 110px; flex-shrink: 0 }
+.progress-ring { width: 100%; height: 100% }
+.ring-bg { fill: none; stroke: var(--bg-elevated); stroke-width: 8 }
+.ring-fill { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset .6s cubic-bezier(.4,0,.2,1) }
+.progress-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center }
+.progress-center .num { font-family: 'Cairo',sans-serif; font-size: 1.5rem; font-weight: 800; line-height: 1 }
+.progress-center .unit { font-size: .7rem; color: var(--text-2) }
+.food-info { flex: 1; display: flex; flex-direction: column; gap: 8px }
+.food-info .title { font-size: .85rem; color: var(--text-2) }
+.food-info .row { display: flex; justify-content: space-between; font-size: .85rem }
+.food-info .row .val { font-weight: 700; font-variant-numeric: tabular-nums }
+
+/* Quick actions */
+.quick-row { display: flex; gap: 10px }
+.action-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 12px;
+  background: var(--accent-10);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s;
+}
+.action-btn:active { background: var(--accent-20) }
+.action-btn svg { width: 18px; height: 18px; flex-shrink: 0 }
+
+/* Section headers */
+.sec-head { font-size: 1rem; font-weight: 800; padding-block: 4px }
+
+/* Upcoming / lists */
+.list-card { display: flex; flex-direction: column; gap: 0 }
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.list-item:last-child { border-bottom: none }
+.list-icon {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.1rem; flex-shrink: 0;
+}
+.list-icon.green { background: var(--accent-10); color: var(--accent) }
+.list-icon.red { background: var(--danger-10); color: var(--danger) }
+.list-icon.amber { background: rgba(234,179,8,.1); color: var(--warning) }
+.list-body { flex: 1; min-width: 0 }
+.list-body .name { font-size: .9rem; font-weight: 500 }
+.list-body .sub { font-size: .75rem; color: var(--text-2); margin-top: 2px }
+.list-trail { text-align: left; flex-shrink: 0 }
+.list-trail .amount { font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums }
+.list-trail .note { font-size: .7rem; color: var(--text-2) }
+
+/* Schedule */
+.sched-grid { display: flex; flex-direction: column; gap: 8px }
+.sched-day {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  transition: border-color .2s;
+}
+.sched-day.today { border-color: var(--accent); background: var(--accent-10) }
+.sched-day.off { opacity: .5 }
+.day-name { width: 70px; font-weight: 700; font-size: .9rem; flex-shrink: 0 }
+.day-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-elevated); overflow: hidden }
+.day-bar-fill { height: 100%; border-radius: 4px; background: var(--accent); transition: width .4s }
+.day-time { font-size: .78rem; color: var(--text-2); flex-shrink: 0; font-variant-numeric: tabular-nums; direction: ltr; text-align: left; min-width: 100px }
+
+/* Money summary */
+.money-hero { display: flex; gap: 10px }
+.money-stat {
+  flex: 1;
+  text-align: center;
+  padding: 16px 8px;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.money-stat .label { font-size: .72rem; color: var(--text-2); margin-bottom: 4px }
+.money-stat .val { font-family: 'Cairo',sans-serif; font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums }
+.money-stat.income .val { color: var(--accent) }
+.money-stat.expenses .val { color: var(--danger) }
+.money-stat.remaining .val { color: var(--warning) }
+
+/* Expense breakdown bar */
+.breakdown-bar { height: 10px; border-radius: 5px; display: flex; overflow: hidden; gap: 2px; margin-top: 4px }
+.breakdown-bar span { height: 100%; border-radius: 5px; transition: width .4s }
+
+/* Subscriptions */
+.sub-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.sub-info { flex: 1; min-width: 0 }
+.sub-info .name { font-weight: 700; font-size: .95rem }
+.sub-info .detail { font-size: .78rem; color: var(--text-2); margin-top: 2px }
+.sub-actions { display: flex; gap: 6px }
+.sub-actions button {
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-elevated);
+  color: var(--text-2); font-size: .85rem;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: color .2s, border-color .2s;
+}
+.sub-actions button:hover { color: var(--text); border-color: var(--text-3) }
+.badge {
+  display: inline-block; padding: 2px 10px;
+  border-radius: 20px; font-size: .7rem; font-weight: 700;
+}
+.badge.active { background: var(--accent-10); color: var(--accent) }
+.badge.paused { background: rgba(234,179,8,.1); color: var(--warning) }
+.badge.cancelled { background: var(--danger-10); color: var(--danger) }
+
+/* Tasks */
+.task-item {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.task-check {
+  width: 22px; height: 22px; border-radius: 6px;
+  border: 2px solid var(--text-3); background: none;
+  cursor: pointer; flex-shrink: 0; margin-top: 2px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .2s, border-color .2s;
+}
+.task-check.done { background: var(--accent); border-color: var(--accent) }
+.task-check.done::after { content: ''; display: block; width: 6px; height: 10px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -2px }
+.task-body { flex: 1; min-width: 0 }
+.task-body .text { font-size: .9rem }
+.task-body .text.done-text { text-decoration: line-through; color: var(--text-3) }
+.task-body .due { font-size: .72rem; color: var(--text-2); margin-top: 2px }
+.task-delete { background: none; border: none; color: var(--text-3); cursor: pointer; font-size: 1.1rem; padding: 4px }
+.task-delete:hover { color: var(--danger) }
+
+.empty-state { text-align: center; padding: 40px 20px; color: var(--text-3) }
+.empty-state .icon { font-size: 2.5rem; margin-bottom: 8px }
+.empty-state .msg { font-size: .9rem }
+
+/* Nav bar */
+.nav-bar {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), 440px);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--pill);
+  background: var(--nav-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border);
+  z-index: 50;
+}
+.nav-indicator {
+  position: absolute;
+  top: 4px; bottom: 4px;
+  border-radius: calc(var(--pill) - 4px);
+  background: var(--accent-10);
+  transition: left .3s cubic-bezier(.4,0,.2,1), width .3s cubic-bezier(.4,0,.2,1);
+  z-index: 1;
+}
+.nav-btn {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 2px;
+  background: none; border: none;
+  color: var(--text-3);
+  font-family: 'Tajawal',sans-serif;
+  font-size: .62rem; font-weight: 500;
+  cursor: pointer;
+  position: relative; z-index: 2;
+  transition: color .25s;
+}
+.nav-btn.active { color: var(--accent) }
+.nav-btn svg { width: 20px; height: 20px }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.55);
+  z-index: 100;
+  display: flex; align-items: flex-end; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s;
+}
+.modal-overlay.show { opacity: 1; pointer-events: auto }
+.modal-sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  background: var(--bg-card);
+  border-radius: 24px 24px 0 0;
+  padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateY(100%);
+  transition: transform .3s cubic-bezier(.4,0,.2,1);
+  overflow-y: auto;
+  direction: rtl;
+}
+.modal-overlay.show .modal-sheet { transform: translateY(0) }
+.modal-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--text-3); margin: 0 auto 16px }
+.modal-title { font-size: 1.1rem; font-weight: 800; margin-bottom: 16px }
+
+.form-group { margin-bottom: 14px }
+.form-label { display: block; font-size: .8rem; color: var(--text-2); margin-bottom: 6px; font-weight: 500 }
+.form-input {
+  width: 100%; padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--text-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: inherit; font-size: .95rem;
+  direction: rtl;
+  transition: border-color .2s;
+}
+.form-input:focus { outline: none; border-color: var(--accent) }
+.form-input::placeholder { color: var(--text-3) }
+textarea.form-input { resize: vertical; min-height: 100px; line-height: 1.6 }
+
+.form-row { display: flex; gap: 10px }
+.form-row > * { flex: 1 }
+
+.btn {
+  width: 100%; padding: 14px;
+  border: none; border-radius: var(--radius-sm);
+  font-family: inherit; font-size: 1rem; font-weight: 700;
+  cursor: pointer; transition: opacity .2s;
+}
+.btn:active { opacity: .8 }
+.btn-primary { background: var(--accent); color: var(--bg) }
+.btn-ghost { background: var(--accent-10); color: var(--accent) }
+.btn-danger { background: var(--danger-10); color: var(--danger) }
+
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px }
+.chip {
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-2);
+  font-family: inherit; font-size: .78rem;
+  cursor: pointer; transition: all .2s;
+}
+.chip.active { background: var(--accent-10); border-color: var(--accent); color: var(--accent) }
+
+.parsed-result {
+  background: var(--accent-10);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin-top: 12px;
+}
+.parsed-result .pr-row { display: flex; justify-content: space-between; font-size: .88rem; padding: 4px 0 }
+.parsed-result .pr-label { color: var(--text-2) }
+.parsed-result .pr-val { font-weight: 700 }
+
+@media (max-width: 380px) {
+  .money-hero { flex-wrap: wrap }
+  .money-stat { min-width: calc(50% - 5px) }
+}
+</style>
+
+<div id="app" dir="rtl" lang="ar">
+<main id="pages">
+  <div id="page-today" class="page"></div>
+  <div id="page-schedule" class="page" hidden></div>
+  <div id="page-money" class="page" hidden></div>
+  <div id="page-subs" class="page" hidden></div>
+  <div id="page-tasks" class="page" hidden></div>
+</main>
+
+<nav class="nav-bar" id="navBar">
+  <div class="nav-indicator" id="navIndicator"></div>
+  <button class="nav-btn active" data-tab="today" onclick="switchTab('today')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+    <span>اليوم</span>
+  </button>
+  <button class="nav-btn" data-tab="schedule" onclick="switchTab('schedule')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <span>الجدول</span>
+  </button>
+  <button class="nav-btn" data-tab="money" onclick="switchTab('money')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="16" cy="14" r="1.5" fill="currentColor"/></svg>
+    <span>الفلوس</span>
+  </button>
+  <button class="nav-btn" data-tab="subs" onclick="switchTab('subs')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/><path d="M21 3v5h-5"/></svg>
+    <span>الاشتراك</span>
+  </button>
+  <button class="nav-btn" data-tab="tasks" onclick="switchTab('tasks')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12l2 2 4-4"/></svg>
+    <span>المهام</span>
+  </button>
+</nav>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script>
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const WORK_DAYS = [0,1,2,3,4]; // Sun-Thu (JS: 0=Sun)
+const WORK_START = '9:00 ص';
+const WORK_END = '2:30 م';
+const CIRC = 2 * Math.PI * 48; // ring circumference
+
+const DEFAULT_FIXED = [
+  {id:'loan',name:'قرض',amount:2080},
+  {id:'rest',name:'استراحة',amount:450},
+  {id:'mom',name:'أمي',amount:500},
+  {id:'hamoud',name:'حمود',amount:1000,temp:true},
+  {id:'gas',name:'بنزين',amount:800},
+  {id:'savings',name:'ادخار',amount:1000},
+];
+const DEFAULT_SUBS = [
+  {id:'sub1',name:'اشتراك',amount:100,interval:'شهري',status:'active'},
+  {id:'tabby',name:'تابي (٢ اشتراك)',amount:642,interval:'شهري',status:'active',remaining:9,total:12},
+];
+const DEFAULT_SETTINGS = {dailyFoodLimit:100,incomeAmount:10196,incomeDay:27};
+
+let state = {expenses:[],tasks:[],subs:[],fixed:[],settings:{}};
+
+function ls(k,v){try{if(v!==undefined)localStorage.setItem('kroom_'+k,JSON.stringify(v));else{const r=localStorage.getItem('kroom_'+k);return r?JSON.parse(r):null}}catch(e){return null}}
+
+function loadState(){
+  state.expenses = ls('expenses') || [];
+  state.tasks = ls('tasks') || [];
+  state.subs = ls('subs') || JSON.parse(JSON.stringify(DEFAULT_SUBS));
+  state.fixed = ls('fixed') || JSON.parse(JSON.stringify(DEFAULT_FIXED));
+  state.settings = ls('settings') || {...DEFAULT_SETTINGS};
+}
+function saveAll(){
+  ls('expenses',state.expenses);
+  ls('tasks',state.tasks);
+  ls('subs',state.subs);
+  ls('fixed',state.fixed);
+  ls('settings',state.settings);
+}
+
+function fmt(n){return n.toLocaleString('en')}
+function fmtDate(d){
+  const dt = d instanceof Date ? d : new Date(d);
+  return `${dt.getDate()} ${MONTHS[dt.getMonth()]}`;
+}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0')+'-'+d.getDate().toString().padStart(2,'0')}
+function daysUntil(day){
+  const t=new Date(),m=t.getMonth(),y=t.getFullYear();
+  let next=new Date(y,m,day);
+  if(t.getDate()>day) next.setMonth(m+1);
+  return Math.ceil((next-t)/864e5);
+}
+
+// SMS parser for Al Rajhi Bank messages
+function parseSMS(text){
+  let amount=null,merchant=null,date=null;
+  const amtP=[/بمبلغ\s*([\d,]+\.?\d*)\s*(?:ريال|ر\.س|SAR)/i,/المبلغ[:\s]*([\d,]+\.?\d*)/i,/SAR\s*([\d,]+\.?\d*)/i,/([\d,]+\.?\d*)\s*(?:ريال|ر\.س|SAR)/i,/amount[:\s]*(?:SAR\s*)?([\d,]+\.?\d*)/i];
+  for(const p of amtP){const m=text.match(p);if(m){amount=parseFloat(m[1].replace(/,/g,''));break}}
+  const merP=[/(?:من|at|التاجر|Merchant)[:\s]+([^\n\d]+?)(?:\s+(?:في|on|بتاريخ|$))/i,/(?:من|at)\s+(.+?)(?:\s+\d|$)/m];
+  for(const p of merP){const m=text.match(p);if(m){merchant=m[1].trim().replace(/\s+/g,' ');break}}
+  const dtP=[/(\d{1,2}\/\d{1,2}\/\d{2,4})/,/(\d{4}-\d{2}-\d{2})/];
+  for(const p of dtP){const m=text.match(p);if(m){date=m[1];break}}
+  return {amount,merchant,date};
+}
+
+// === Page renderers ===
+
+function renderToday(){
+  const page = document.getElementById('page-today');
+  const today = new Date();
+  const dateStr = `${DAYS[today.getDay()]}، ${today.getDate()} ${MONTHS[today.getMonth()]} ${today.getFullYear()}`;
+  const tStr = todayStr();
+  const foodToday = state.expenses.filter(e=>e.date===tStr && e.cat==='food').reduce((s,e)=>s+e.amount,0);
+  const limit = state.settings.dailyFoodLimit;
+  const pct = limit > 0 ? Math.min(foodToday/limit*100, 100) : 0;
+  const remaining = Math.max(limit - foodToday, 0);
+  const offset = CIRC * (1 - pct/100);
+  const daysIncome = daysUntil(state.settings.incomeDay);
+
+  // This month variable expenses
+  const thisMonth = today.getMonth();
+  const thisYear = today.getFullYear();
+  const monthExpenses = state.expenses.filter(e=>{const d=new Date(e.date);return d.getMonth()===thisMonth&&d.getFullYear()===thisYear}).reduce((s,e)=>s+e.amount,0);
+
+  const recentExp = [...state.expenses].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+
+  page.innerHTML = `
+    <div class="page-header">
+      <h1>يا هلا كروم</h1>
+      <span class="date">${dateStr}</span>
+    </div>
+
+    <div class="card food-card">
+      <div class="progress-wrap">
+        <svg class="progress-ring" viewBox="0 0 120 120">
+          <circle class="ring-bg" cx="60" cy="60" r="48"/>
+          <circle class="ring-fill" cx="60" cy="60" r="48" stroke-dasharray="${CIRC}" stroke-dashoffset="${offset}" transform="rotate(-90 60 60)"/>
+        </svg>
+        <div class="progress-center">
+          <span class="num">${fmt(foodToday)}</span>
+          <span class="unit">ريال</span>
+        </div>
+      </div>
+      <div class="food-info">
+        <div class="title">مصاريف الأكل اليوم</div>
+        <div class="row"><span>الحد اليومي</span><span class="val">${fmt(limit)} ريال</span></div>
+        <div class="row"><span>المتبقي</span><span class="val" style="color:${remaining>0?'var(--accent)':'var(--danger)'}">${fmt(remaining)} ريال</span></div>
+        <div class="row"><span>النسبة</span><span class="val">${Math.round(pct)}%</span></div>
+      </div>
+    </div>
+
+    <div class="quick-row">
+      <button class="action-btn" onclick="showExpenseModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        مصروف جديد
+      </button>
+      <button class="action-btn" onclick="showSMSModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg>
+        لصق رسالة البنك
+      </button>
+    </div>
+
+    <h2 class="sec-head">القادم</h2>
+    <div class="card list-card">
+      <div class="list-item">
+        <div class="list-icon green">&#x1F4B0;</div>
+        <div class="list-body">
+          <div class="name">الراتب</div>
+          <div class="sub">${state.settings.incomeDay} ${MONTHS[(today.getMonth()+(today.getDate()>state.settings.incomeDay?1:0))%12]}</div>
+        </div>
+        <div class="list-trail">
+          <div class="amount" style="color:var(--accent)">${fmt(state.settings.incomeAmount)}</div>
+          <div class="note">باقي ${daysIncome} يوم</div>
+        </div>
+      </div>
+      ${state.subs.filter(s=>s.remaining).map(s=>`
+      <div class="list-item">
+        <div class="list-icon amber">&#x1F4B3;</div>
+        <div class="list-body">
+          <div class="name">${s.name}</div>
+          <div class="sub">باقي ${s.remaining} ${s.remaining>2&&s.remaining<=10?'أشهر':'شهر'}</div>
+        </div>
+        <div class="list-trail">
+          <div class="amount">${fmt(s.amount)} ريال</div>
+          <div class="note">${s.interval}</div>
+        </div>
+      </div>`).join('')}
+    </div>
+
+    ${monthExpenses > 0 ? `<div class="card" style="display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:.85rem;color:var(--text-2)">مصاريف هالشهر</span>
+      <span style="font-weight:800;font-size:1.1rem;font-variant-numeric:tabular-nums">${fmt(monthExpenses)} ريال</span>
+    </div>` : ''}
+
+    <h2 class="sec-head">آخر المصاريف</h2>
+    ${recentExp.length ? `<div class="card list-card">${recentExp.map(e=>`
+      <div class="list-item">
+        <div class="list-icon ${e.cat==='food'?'green':'amber'}">${e.cat==='food'?'&#x1F354;':'&#x1F6D2;'}</div>
+        <div class="list-body">
+          <div class="name">${e.merchant||'مصروف'}</div>
+          <div class="sub">${fmtDate(e.date)}</div>
+        </div>
+        <div class="list-trail">
+          <div class="amount">${fmt(e.amount)} ريال</div>
+        </div>
+      </div>`).join('')}</div>` :
+      `<div class="empty-state"><div class="icon">&#x1F4AD;</div><div class="msg">ما في مصاريف مسجلة بعد</div></div>`}
+  `;
+}
+
+function renderSchedule(){
+  const page = document.getElementById('page-schedule');
+  const today = new Date().getDay();
+  const rows = DAYS.map((name,i)=>{
+    const isWork = WORK_DAYS.includes(i);
+    const isToday = i === today;
+    return `<div class="sched-day ${isToday?'today':''} ${!isWork?'off':''}">
+      <span class="day-name">${name}</span>
+      ${isWork ? `<div class="day-bar"><div class="day-bar-fill" style="width:100%"></div></div>
+      <span class="day-time">${WORK_START} - ${WORK_END}</span>` :
+      `<div class="day-bar"><div class="day-bar-fill" style="width:0"></div></div>
+      <span class="day-time" style="color:var(--accent)">إجازة</span>`}
+    </div>`;
+  }).join('');
+
+  const workHrs = WORK_DAYS.length;
+  const totalHrs = (5.5 * workHrs);
+
+  page.innerHTML = `
+    <div class="page-header"><h1>جدول الدوام</h1></div>
+    <div class="card" style="display:flex;gap:16px;justify-content:center;text-align:center">
+      <div><div style="font-size:.75rem;color:var(--text-2)">أيام العمل</div><div style="font-size:1.3rem;font-weight:800;color:var(--accent)">${workHrs}</div></div>
+      <div style="width:1px;background:var(--border)"></div>
+      <div><div style="font-size:.75rem;color:var(--text-2)">ساعات الأسبوع</div><div style="font-size:1.3rem;font-weight:800;color:var(--accent)">${totalHrs}</div></div>
+      <div style="width:1px;background:var(--border)"></div>
+      <div><div style="font-size:.75rem;color:var(--text-2)">الوردية</div><div style="font-size:1.3rem;font-weight:800;color:var(--accent)">5.5 س</div></div>
+    </div>
+    <div class="sched-grid">${rows}</div>
+  `;
+}
+
+function renderMoney(){
+  const page = document.getElementById('page-money');
+  const income = state.settings.incomeAmount;
+  const fixedTotal = state.fixed.reduce((s,e)=>s+e.amount,0);
+  const subsTotal = state.subs.filter(s=>s.status==='active').reduce((s,e)=>s+e.amount,0);
+  const commitments = fixedTotal + subsTotal;
+  const remaining = income - commitments;
+
+  const today = new Date();
+  const monthExp = state.expenses.filter(e=>{const d=new Date(e.date);return d.getMonth()===today.getMonth()&&d.getFullYear()===today.getFullYear()}).reduce((s,e)=>s+e.amount,0);
+  const netRemaining = remaining - monthExp;
+
+  const fixedPct = (fixedTotal/income*100).toFixed(0);
+  const subsPct = (subsTotal/income*100).toFixed(0);
+  const varPct = (monthExp/income*100).toFixed(0);
+  const remPct = Math.max(0,(netRemaining/income*100)).toFixed(0);
+
+  page.innerHTML = `
+    <div class="page-header"><h1>الفلوس</h1></div>
+    <div class="money-hero">
+      <div class="money-stat income"><div class="label">الدخل</div><div class="val">${fmt(income)}</div></div>
+      <div class="money-stat expenses"><div class="label">الالتزامات</div><div class="val">${fmt(commitments)}</div></div>
+      <div class="money-stat remaining"><div class="label">المتبقي</div><div class="val">${fmt(netRemaining)}</div></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+        <span style="font-size:.82rem;color:var(--text-2)">توزيع الدخل</span>
+        <span style="font-size:.75rem;color:var(--text-3)">${fmt(income)} ريال</span>
+      </div>
+      <div class="breakdown-bar">
+        <span style="width:${fixedPct}%;background:var(--danger)"></span>
+        <span style="width:${subsPct}%;background:var(--warning)"></span>
+        <span style="width:${varPct}%;background:#60a5fa"></span>
+        <span style="width:${remPct}%;background:var(--accent)"></span>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">
+        <span style="font-size:.7rem;display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--danger)"></span> ثابتة ${fixedPct}%</span>
+        <span style="font-size:.7rem;display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--warning)"></span> اشتراكات ${subsPct}%</span>
+        <span style="font-size:.7rem;display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:#60a5fa"></span> متغيرة ${varPct}%</span>
+        <span style="font-size:.7rem;display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--accent)"></span> متبقي ${remPct}%</span>
+      </div>
+    </div>
+
+    <h2 class="sec-head">المصاريف الثابتة</h2>
+    <div class="card list-card">
+      ${state.fixed.map(f=>`
+      <div class="list-item">
+        <div class="list-body">
+          <div class="name">${f.name} ${f.temp?'<span class="badge paused" style="margin-right:6px">مؤقت</span>':''}</div>
+        </div>
+        <div class="list-trail"><div class="amount">${fmt(f.amount)} ريال</div></div>
+      </div>`).join('')}
+      <div class="list-item" style="border-top:2px solid var(--border)">
+        <div class="list-body"><div class="name" style="font-weight:800">المجموع</div></div>
+        <div class="list-trail"><div class="amount" style="color:var(--danger)">${fmt(fixedTotal)} ريال</div></div>
+      </div>
+    </div>
+
+    <h2 class="sec-head">الاشتراكات النشطة</h2>
+    <div class="card list-card">
+      ${state.subs.filter(s=>s.status==='active').map(s=>`
+      <div class="list-item">
+        <div class="list-body">
+          <div class="name">${s.name} ${s.remaining?`<span style="font-size:.72rem;color:var(--text-2);margin-right:4px">(باقي ${s.remaining} شهر)</span>`:''}</div>
+        </div>
+        <div class="list-trail"><div class="amount">${fmt(s.amount)} ريال</div></div>
+      </div>`).join('')}
+      <div class="list-item" style="border-top:2px solid var(--border)">
+        <div class="list-body"><div class="name" style="font-weight:800">المجموع</div></div>
+        <div class="list-trail"><div class="amount" style="color:var(--warning)">${fmt(subsTotal)} ريال</div></div>
+      </div>
+    </div>
+
+    ${monthExp > 0 ? `
+    <h2 class="sec-head">مصاريف هالشهر</h2>
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+      <span style="color:var(--text-2);font-size:.85rem">الإجمالي</span>
+      <span style="font-weight:800;font-size:1.1rem;color:#60a5fa;font-variant-numeric:tabular-nums">${fmt(monthExp)} ريال</span>
+    </div>` : ''}
+  `;
+}
+
+function renderSubs(){
+  const page = document.getElementById('page-subs');
+  const cards = state.subs.map((s,i)=>`
+    <div class="sub-card">
+      <div class="sub-info">
+        <div class="name">${s.name} <span class="badge ${s.status}">${s.status==='active'?'نشط':s.status==='paused'?'متوقف':'ملغي'}</span></div>
+        <div class="detail">${fmt(s.amount)} ريال / ${s.interval} ${s.remaining?'· باقي '+s.remaining+' شهر':''}</div>
+      </div>
+      <div class="sub-actions">
+        <button onclick="editSub(${i})" title="تعديل">&#x270E;</button>
+        <button onclick="toggleSubStatus(${i})" title="تبديل الحالة">${s.status==='active'?'&#x23F8;':'&#x25B6;'}</button>
+        <button onclick="deleteSub(${i})" title="حذف" style="color:var(--danger)">&#x2715;</button>
+      </div>
+    </div>`).join('');
+
+  page.innerHTML = `
+    <div class="page-header"><h1>الاشتراكات</h1></div>
+    <button class="action-btn" style="width:100%;margin-bottom:4px" onclick="showSubModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      إضافة اشتراك
+    </button>
+    <div style="display:flex;flex-direction:column;gap:10px">${cards}</div>
+    ${state.subs.length===0?'<div class="empty-state"><div class="icon">&#x1F504;</div><div class="msg">ما في اشتراكات</div></div>':''}
+  `;
+}
+
+function renderTasks(){
+  const page = document.getElementById('page-tasks');
+  const pending = state.tasks.filter(t=>!t.done);
+  const done = state.tasks.filter(t=>t.done);
+
+  const taskHTML = t=>`
+    <div class="task-item">
+      <button class="task-check ${t.done?'done':''}" onclick="toggleTask('${t.id}')"></button>
+      <div class="task-body">
+        <div class="text ${t.done?'done-text':''}">${t.text}</div>
+        ${t.due?`<div class="due">${fmtDate(t.due)}</div>`:''}
+      </div>
+      <button class="task-delete" onclick="deleteTask('${t.id}')">&#x2715;</button>
+    </div>`;
+
+  page.innerHTML = `
+    <div class="page-header"><h1>المهام</h1></div>
+    <button class="action-btn" style="width:100%;margin-bottom:4px" onclick="showTaskModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      مهمة جديدة
+    </button>
+    ${pending.length?`<div style="display:flex;flex-direction:column;gap:8px">${pending.map(taskHTML).join('')}</div>`:''}
+    ${done.length?`<h2 class="sec-head" style="margin-top:8px;color:var(--text-3)">المكتملة</h2>
+    <div style="display:flex;flex-direction:column;gap:8px">${done.map(taskHTML).join('')}</div>`:''}
+    ${state.tasks.length===0?'<div class="empty-state"><div class="icon">&#x2705;</div><div class="msg">ما في مهام حالياً</div></div>':''}
+  `;
+}
+
+// === Modals ===
+
+function showModal(html){
+  document.getElementById('modalContent').innerHTML = html;
+  document.getElementById('modal').classList.add('show');
+}
+function hideModal(){document.getElementById('modal').classList.remove('show')}
+
+document.getElementById('modal').addEventListener('click', function(e){
+  if(e.target === this) hideModal();
+});
+
+function showExpenseModal(prefill){
+  const a = prefill?.amount||'';
+  const m = prefill?.merchant||'';
+  showModal(`
+    <div class="modal-title">مصروف جديد</div>
+    <div class="chip-row">
+      <button class="chip active" onclick="selectCat(this,'food')">أكل</button>
+      <button class="chip" onclick="selectCat(this,'shopping')">مشتريات</button>
+      <button class="chip" onclick="selectCat(this,'other')">أخرى</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">المبلغ (ريال)</label>
+      <input class="form-input" type="number" id="expAmount" value="${a}" placeholder="0.00" inputmode="decimal">
+    </div>
+    <div class="form-group">
+      <label class="form-label">الوصف</label>
+      <input class="form-input" type="text" id="expMerchant" value="${m}" placeholder="وين صرفت؟">
+    </div>
+    <button class="btn btn-primary" onclick="addExpense()">إضافة</button>
+  `);
+  document.getElementById('expAmount').focus();
+}
+
+let selectedCat = 'food';
+function selectCat(el,cat){
+  selectedCat = cat;
+  el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function addExpense(){
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  const merchant = document.getElementById('expMerchant').value.trim();
+  if(!amount || amount <= 0) return;
+  state.expenses.push({id:Date.now().toString(),amount,merchant:merchant||'مصروف',date:todayStr(),cat:selectedCat});
+  saveAll();
+  hideModal();
+  selectedCat = 'food';
+  renderToday();
+  renderMoney();
+}
+
+function showSMSModal(){
+  showModal(`
+    <div class="modal-title">لصق رسالة البنك</div>
+    <div class="form-group">
+      <label class="form-label">انسخ نص الرسالة من الراجحي والصقها هنا</label>
+      <textarea class="form-input" id="smsText" placeholder="مثال: عملية شراء بمبلغ 45.00 ريال من المطعم..." dir="auto"></textarea>
+    </div>
+    <button class="btn btn-ghost" onclick="parseSMSInput()" style="margin-bottom:10px">تحليل الرسالة</button>
+    <div id="smsResult"></div>
+  `);
+}
+
+function parseSMSInput(){
+  const text = document.getElementById('smsText').value.trim();
+  if(!text) return;
+  const result = parseSMS(text);
+  const resultDiv = document.getElementById('smsResult');
+  if(result.amount){
+    resultDiv.innerHTML = `
+      <div class="parsed-result">
+        <div class="pr-row"><span class="pr-label">المبلغ</span><span class="pr-val">${fmt(result.amount)} ريال</span></div>
+        ${result.merchant?`<div class="pr-row"><span class="pr-label">التاجر</span><span class="pr-val">${result.merchant}</span></div>`:''}
+        ${result.date?`<div class="pr-row"><span class="pr-label">التاريخ</span><span class="pr-val">${result.date}</span></div>`:''}
+      </div>
+      <button class="btn btn-primary" style="margin-top:12px" onclick="addParsedExpense(${result.amount},'${(result.merchant||'').replace(/'/g,"\\'")}')">إضافة كمصروف</button>
+    `;
+  } else {
+    resultDiv.innerHTML = '<div style="color:var(--danger);font-size:.85rem;text-align:center;padding:12px">ما قدرت أقرأ المبلغ. حاول تنسخ الرسالة كاملة</div>';
+  }
+}
+
+function addParsedExpense(amount, merchant){
+  hideModal();
+  showExpenseModal({amount, merchant});
+}
+
+function showTaskModal(){
+  showModal(`
+    <div class="modal-title">مهمة جديدة</div>
+    <div class="form-group">
+      <label class="form-label">المهمة</label>
+      <input class="form-input" type="text" id="taskText" placeholder="وش المطلوب؟">
+    </div>
+    <div class="form-group">
+      <label class="form-label">التاريخ (اختياري)</label>
+      <input class="form-input" type="date" id="taskDue">
+    </div>
+    <button class="btn btn-primary" onclick="addTask()">إضافة</button>
+  `);
+  document.getElementById('taskText').focus();
+}
+
+function addTask(){
+  const text = document.getElementById('taskText').value.trim();
+  if(!text) return;
+  const due = document.getElementById('taskDue').value || null;
+  state.tasks.push({id:Date.now().toString(),text,due,done:false});
+  saveAll(); hideModal(); renderTasks();
+}
+
+function toggleTask(id){
+  const t = state.tasks.find(t=>t.id===id);
+  if(t){t.done=!t.done; saveAll(); renderTasks()}
+}
+function deleteTask(id){
+  state.tasks = state.tasks.filter(t=>t.id!==id);
+  saveAll(); renderTasks();
+}
+
+function showSubModal(editIdx){
+  const editing = editIdx !== undefined;
+  const s = editing ? state.subs[editIdx] : {};
+  showModal(`
+    <div class="modal-title">${editing?'تعديل':'إضافة'} اشتراك</div>
+    <div class="form-group">
+      <label class="form-label">الاسم</label>
+      <input class="form-input" type="text" id="subName" value="${s.name||''}" placeholder="اسم الاشتراك">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">المبلغ</label>
+        <input class="form-input" type="number" id="subAmount" value="${s.amount||''}" placeholder="0" inputmode="decimal">
+      </div>
+      <div class="form-group">
+        <label class="form-label">التجديد</label>
+        <select class="form-input" id="subInterval">
+          <option value="شهري" ${s.interval==='شهري'?'selected':''}>شهري</option>
+          <option value="سنوي" ${s.interval==='سنوي'?'selected':''}>سنوي</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">الحالة</label>
+        <select class="form-input" id="subStatus">
+          <option value="active" ${s.status==='active'?'selected':''}>نشط</option>
+          <option value="paused" ${s.status==='paused'?'selected':''}>متوقف</option>
+          <option value="cancelled" ${s.status==='cancelled'?'selected':''}>ملغي</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">أشهر متبقية</label>
+        <input class="form-input" type="number" id="subRemaining" value="${s.remaining||''}" placeholder="اختياري" min="0">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="saveSub(${editing?editIdx:'null'})">${editing?'تحديث':'إضافة'}</button>
+  `);
+}
+
+function saveSub(editIdx){
+  const name = document.getElementById('subName').value.trim();
+  const amount = parseFloat(document.getElementById('subAmount').value);
+  if(!name || !amount) return;
+  const sub = {
+    id: editIdx!==null ? state.subs[editIdx].id : Date.now().toString(),
+    name, amount,
+    interval: document.getElementById('subInterval').value,
+    status: document.getElementById('subStatus').value,
+    remaining: parseInt(document.getElementById('subRemaining').value) || null,
+    total: editIdx!==null ? state.subs[editIdx].total : null,
+  };
+  if(editIdx!==null) state.subs[editIdx] = sub;
+  else state.subs.push(sub);
+  saveAll(); hideModal(); renderSubs(); renderMoney(); renderToday();
+}
+
+function editSub(i){showSubModal(i)}
+function toggleSubStatus(i){
+  const s = state.subs[i];
+  s.status = s.status==='active' ? 'paused' : 'active';
+  saveAll(); renderSubs(); renderMoney();
+}
+function deleteSub(i){
+  state.subs.splice(i,1);
+  saveAll(); renderSubs(); renderMoney(); renderToday();
+}
+
+// === Navigation ===
+
+let currentTab = 'today';
+const renderers = {today:renderToday, schedule:renderSchedule, money:renderMoney, subs:renderSubs, tasks:renderTasks};
+
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll('.page').forEach(p => p.hidden = true);
+  document.getElementById('page-'+tab).hidden = false;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  updateIndicator();
+  renderers[tab]();
+  document.getElementById('pages').scrollTop = 0;
+}
+
+function updateIndicator(){
+  const btn = document.querySelector('.nav-btn.active');
+  const ind = document.getElementById('navIndicator');
+  if(!btn || !ind) return;
+  ind.style.width = btn.offsetWidth + 'px';
+  ind.style.left = btn.offsetLeft + 'px';
+}
+
+// === Init ===
+
+function init(){
+  loadState();
+  renderToday();
+  requestAnimationFrame(()=>requestAnimationFrame(updateIndicator));
+  window.addEventListener('resize', updateIndicator);
+}
+
+init();
+</script>
