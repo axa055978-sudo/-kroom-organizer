@@ -1,0 +1,255 @@
+name: Build Kroom IPA
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+
+      - name: Generate App Icon
+        run: |
+          pip3 install Pillow
+          python3 << 'PYEOF'
+          from PIL import Image, ImageDraw, ImageFont
+          import os, json
+
+          os.makedirs("AppIcon.appiconset", exist_ok=True)
+
+          img = Image.new("RGBA", (1024, 1024), (13, 51, 32, 255))
+          draw = ImageDraw.Draw(img)
+          try:
+              font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 500)
+          except:
+              font = ImageFont.load_default()
+          bbox = draw.textbbox((0,0), "K", font=font)
+          tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+          draw.text(((1024-tw)/2 - bbox[0], (1024-th)/2 - bbox[1]), "K", fill=(255,255,255,255), font=font)
+          img.save("AppIcon.appiconset/icon-1024.png")
+
+          sizes = [20,29,40,58,60,76,80,87,120,152,167,180,1024]
+          entries = []
+          for s in sizes:
+              resized = img.resize((s, s), Image.LANCZOS)
+              fname = f"icon-{s}.png"
+              resized.save(f"AppIcon.appiconset/{fname}")
+              entries.append({"size": f"{s}x{s}", "filename": fname, "scale": "1x", "idiom": "universal"})
+
+          contents = {"images": entries, "info": {"author": "xcode", "version": 1}}
+          with open("AppIcon.appiconset/Contents.json", "w") as f:
+              json.dump(contents, f, indent=2)
+          print("App icons generated!")
+          PYEOF
+
+      - name: Create app source files
+        run: |
+          mkdir -p Sources Resources
+
+          cat > Sources/AppDelegate.swift << 'SWIFT'
+          import UIKit
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+            func application(_ application: UIApplication,
+              didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+              window = UIWindow(frame: UIScreen.main.bounds)
+              window?.rootViewController = ViewController()
+              window?.makeKeyAndVisible()
+              return true
+            }
+          }
+          SWIFT
+
+          cat > Sources/ViewController.swift << 'SWIFT'
+          import UIKit
+          import WebKit
+
+          class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+
+            var webView: WKWebView!
+
+            override func viewDidLoad() {
+              super.viewDidLoad()
+              view.backgroundColor = UIColor(red: 11/255, green: 26/255, blue: 20/255, alpha: 1)
+
+              let config = WKWebViewConfiguration()
+              config.allowsInlineMediaPlayback = true
+              config.preferences.javaScriptEnabled = true
+              config.websiteDataStore = WKWebsiteDataStore.default()
+
+              webView = WKWebView(frame: .zero, configuration: config)
+              webView.translatesAutoresizingMaskIntoConstraints = false
+              webView.navigationDelegate = self
+              webView.uiDelegate = self
+              webView.scrollView.bounces = false
+              webView.scrollView.contentInsetAdjustmentBehavior = .never
+              webView.isOpaque = false
+              webView.backgroundColor = .clear
+              webView.scrollView.backgroundColor = .clear
+              view.addSubview(webView)
+              NSLayoutConstraint.activate([
+                webView.topAnchor.constraint(equalTo: view.topAnchor),
+                webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+              ])
+
+              if let htmlURL = Bundle.main.url(forResource: "index", withExtension: "html") {
+                webView.loadFileURL(htmlURL, allowingReadAccessTo: htmlURL.deletingLastPathComponent())
+              }
+            }
+
+            func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+              webView.reload()
+            }
+
+            override var prefersStatusBarHidden: Bool { return true }
+            override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
+            override var prefersHomeIndicatorAutoHidden: Bool { return true }
+          }
+          SWIFT
+
+          echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPGRvY3VtZW50IHR5cGU9ImNvbS5hcHBsZS5JbnRlcmZhY2VCdWlsZGVyMy5Db2NvYVRvdWNoLlN0b3J5Ym9hcmQuWElCIiB2ZXJzaW9uPSIzLjAiIHRvb2xzVmVyc2lvbj0iMzI3MDAuOTkuMTIzNCIgdGFyZ2V0UnVudGltZT0iaU9TLkNvY29hVG91Y2giIHByb3BlcnR5QWNjZXNzQ29udHJvbD0ibm9uZSIgdXNlQXV0b2xheW91dD0iWUVTIiBsYXVuY2hTY3JlZW49IllFUyIgdXNlVHJhaXRDb2xsZWN0aW9ucz0iWUVTIiB1c2VTYWZlQXJlYXM9IllFUyIgY29sb3JNYXRjaGVkPSJZRVMiIGluaXRpYWxWaWV3Q29udHJvbGxlcj0iMDFKLWxwLW9WTSI+CiAgICA8ZGV2aWNlIGlkPSJyZXRpbmE2XzEyIiBvcmllbnRhdGlvbj0icG9ydHJhaXQiIGFwcGVhcmFuY2U9ImxpZ2h0Ii8+CiAgICA8ZGVwZW5kZW5jaWVzPgogICAgICAgIDxwbHVnSW4gaWRlbnRpZmllcj0iY29tLmFwcGxlLkludGVyZmFjZUJ1aWxkZXIuSUJDb2NvYVRvdWNoUGx1Z2luIiB2ZXJzaW9uPSIyMjY4NSIvPgogICAgICAgIDxjYXBhYmlsaXR5IG5hbWU9IlNhZmUgYXJlYSBsYXlvdXQgZ3VpZGVzIiBtaW5Ub29sc1ZlcnNpb249IjkuMCIvPgogICAgICAgIDxjYXBhYmlsaXR5IG5hbWU9ImRvY3VtZW50cyBzYXZlZCBpbiB0aGUgWGNvZGUgOCBmb3JtYXQiIG1pblRvb2xzVmVyc2lvbj0iOC4wIi8+CiAgICA8L2RlcGVuZGVuY2llcz4KICAgIDxzY2VuZXM+CiAgICAgICAgPHNjZW5lIHNjZW5lSUQ9IkVIZi1JVy1BMkUiPgogICAgICAgICAgICA8b2JqZWN0cz4KICAgICAgICAgICAgICAgIDx2aWV3Q29udHJvbGxlciBpZD0iMDFKLWxwLW9WTSIgc2NlbmVNZW1iZXJJRD0idmlld0NvbnRyb2xsZXIiPgogICAgICAgICAgICAgICAgICAgIDx2aWV3IGtleT0idmlldyIgY29udGVudE1vZGU9InNjYWxlVG9GaWxsIiBpZD0iWmU1LTZiLTJ0MyI+CiAgICAgICAgICAgICAgICAgICAgICAgIDxyZWN0IGtleT0iZnJhbWUiIHg9IjAuMCIgeT0iMC4wIiB3aWR0aD0iMzkzIiBoZWlnaHQ9Ijg1MiIvPgogICAgICAgICAgICAgICAgICAgICAgICA8YXV0b3Jlc2l6aW5nTWFzayBrZXk9ImF1dG9yZXNpemluZ01hc2siIHdpZHRoU2l6YWJsZT0iWUVTIiBoZWlnaHRTaXphYmxlPSJZRVMiLz4KICAgICAgICAgICAgICAgICAgICAgICAgPGNvbG9yIGtleT0iYmFja2dyb3VuZENvbG9yIiByZWQ9IjAuMDQzMTM3MjU0OTAxOTYwNzg0IiBncmVlbj0iMC4xMDE5NjA3ODQzMTM3MjU0OSIgYmx1ZT0iMC4wNzg0MzEzNzI1NDkwMTk2MDgiIGFscGhhPSIxIiBjb2xvclNwYWNlPSJjdXN0b20iIGN1c3RvbUNvbG9yU3BhY2U9InNSR0IiLz4KICAgICAgICAgICAgICAgICAgICAgICAgPHZpZXdMYXlvdXRHdWlkZSBrZXk9InNhZmVBcmVhIiBpZD0iNlRrLU9FLUJCWSIvPgogICAgICAgICAgICAgICAgICAgIDwvdmlldz4KICAgICAgICAgICAgICAgIDwvdmlld0NvbnRyb2xsZXI+CiAgICAgICAgICAgICAgICA8cGxhY2Vob2xkZXIgcGxhY2Vob2xkZXJJZGVudGlmaWVyPSJJQkZpcnN0UmVzcG9uZGVyIiBpZD0iaVlqLUtxLUVhMSIgdXNlckxhYmVsPSJGaXJzdCBSZXNwb25kZXIiIHNjZW5lTWVtYmVySUQ9ImZpcnN0UmVzcG9uZGVyIi8+CiAgICAgICAgICAgIDwvb2JqZWN0cz4KICAgICAgICAgICAgPHBvaW50IGtleT0iY2FudmFzTG9jYXRpb24iIHg9IjUyIiB5PSIzNjcuMjUzNTIxMTI2NzYwNTYiLz4KICAgICAgICA8L3NjZW5lPgogICAgPC9zY2VuZXM+CjwvZG9jdW1lbnQ+Cg==" | base64 -d > Sources/LaunchScreen.storyboard
+
+          cat > Resources/Info.plist << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>منظم كروم</string>
+            <key>CFBundleDisplayName</key>
+            <string>منظم كروم</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.kroom.organizer</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleExecutable</key>
+            <string>KroomOrganizer</string>
+            <key>UILaunchStoryboardName</key>
+            <string>LaunchScreen</string>
+            <key>UIRequiredDeviceCapabilities</key>
+            <array><string>arm64</string></array>
+            <key>UISupportedInterfaceOrientations</key>
+            <array><string>UIInterfaceOrientationPortrait</string></array>
+            <key>UIStatusBarHidden</key>
+            <true/>
+            <key>UIViewControllerBasedStatusBarAppearance</key>
+            <true/>
+            <key>NSAppTransportSecurity</key>
+            <dict>
+              <key>NSAllowsArbitraryLoads</key>
+              <false/>
+            </dict>
+            <key>ITSAppUsesNonExemptEncryption</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+
+      - name: Setup App Icon
+        run: |
+          mkdir -p Resources/Assets.xcassets/AppIcon.appiconset
+          cp AppIcon.appiconset/*.png Resources/Assets.xcassets/AppIcon.appiconset/
+          cp AppIcon.appiconset/Contents.json Resources/Assets.xcassets/AppIcon.appiconset/
+          cat > Resources/Assets.xcassets/Contents.json << 'ACJSON'
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          ACJSON
+
+      - name: Create Xcode project spec
+        run: |
+          cat > project.yml << 'YAML'
+          name: KroomOrganizer
+          options:
+            bundleIdPrefix: com.kroom
+            deploymentTarget:
+              iOS: "15.0"
+          settings:
+            CODE_SIGNING_ALLOWED: "NO"
+            CODE_SIGN_IDENTITY: ""
+            ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+          targets:
+            KroomOrganizer:
+              type: application
+              platform: iOS
+              sources:
+                - Sources
+                - Resources/Assets.xcassets
+              info:
+                path: Resources/Info.plist
+                properties:
+                  UILaunchStoryboardName: LaunchScreen
+                  CFBundleDisplayName: "منظم كروم"
+              settings:
+                CODE_SIGNING_ALLOWED: "NO"
+                CODE_SIGN_IDENTITY: ""
+                PRODUCT_BUNDLE_IDENTIFIER: com.kroom.organizer
+                ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+                INFOPLIST_KEY_CFBundleDisplayName: "منظم كروم"
+          YAML
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS app
+        run: |
+          xcodebuild -project KroomOrganizer.xcodeproj \
+            -scheme KroomOrganizer \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath build
+
+      - name: Inject HTML and package IPA
+        run: |
+          APP=$(find build -name "*.app" -type d | head -1)
+          echo "Found app at: $APP"
+          cp index.html "$APP/index.html"
+          echo "HTML injected"
+          mkdir Payload
+          cp -r "$APP" Payload/
+          zip -r KroomOrganizer.ipa Payload
+          echo "IPA created: $(ls -lh KroomOrganizer.ipa)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KroomOrganizer-IPA
+          path: KroomOrganizer.ipa
+          retention-days: 90
+
+      - name: Create GitHub Release with IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          git tag -d "$TAG" 2>/dev/null || true
+          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          gh release delete "latest" --yes 2>/dev/null || true
+          git tag -d "latest" 2>/dev/null || true
+          git push origin ":refs/tags/latest" 2>/dev/null || true
+          gh release create "$TAG" KroomOrganizer.ipa \
+            --title "منظم كروم - v1.0" \
+            --notes "نزل الـ IPA وثبته عن طريق NF Store 📲"
+          gh release create "latest" KroomOrganizer.ipa \
+            --title "منظم كروم - آخر نسخة" \
+            --notes "آخر نسخة - نزل الـ IPA مباشرة 📲" \
+            --latest
