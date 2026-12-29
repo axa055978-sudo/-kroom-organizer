@@ -448,12 +448,29 @@ let state = {expenses:[],tasks:[],subs:[],fixed:[],settings:{}};
 function ls(k,v){try{if(v!==undefined)localStorage.setItem('kroom_'+k,JSON.stringify(v));else{const r=localStorage.getItem('kroom_'+k);return r?JSON.parse(r):null}}catch(e){return null}}
 
 function loadState(){
+  checkImport();
   state.expenses = ls('expenses') || [];
   state.tasks = ls('tasks') || [];
   state.subs = ls('subs') || JSON.parse(JSON.stringify(DEFAULT_SUBS));
   state.fixed = ls('fixed') || JSON.parse(JSON.stringify(DEFAULT_FIXED));
   state.settings = ls('settings') || {...DEFAULT_SETTINGS};
   migrateV9();
+}
+function checkImport(){
+  try{
+    const h = location.hash;
+    if(!h || !h.startsWith('#import=')) return;
+    const b64 = decodeURIComponent(h.slice(8));
+    const json = atob(b64);
+    const d = JSON.parse(json);
+    if(d.fixed) ls('fixed', d.fixed);
+    if(d.subs) ls('subs', d.subs);
+    if(d.settings) ls('settings', d.settings);
+    if(d.expenses) ls('expenses', d.expenses);
+    if(d.tasks) ls('tasks', d.tasks);
+    ls('data_version', APP_DATA_VERSION);
+    history.replaceState(null,'',location.pathname);
+  }catch(e){}
 }
 function migrateV9(){
   if(ls('data_version')===APP_DATA_VERSION) return;
