@@ -478,7 +478,20 @@ function checkImport(){
     history.replaceState(null,'',location.pathname);
   }catch(e){}
 }
+function fixGarbled(s){
+  if(typeof s!=='string') return s;
+  try{ const f=decodeURIComponent(escape(s)); return /[\u0600-\u06FF]/.test(f)?f:s; }catch(e){return s}
+}
+function fixGarbledData(){
+  let changed=false;
+  state.fixed.forEach(f=>{ const n=fixGarbled(f.name); if(n!==f.name){f.name=n;changed=true} });
+  state.subs.forEach(s=>{ const n=fixGarbled(s.name); if(n!==s.name){s.name=n;changed=true} });
+  state.tasks.forEach(t=>{ const n=fixGarbled(t.name||t.text); if(n!==(t.name||t.text)){if(t.name)t.name=n;else t.text=n;changed=true} });
+  state.expenses.forEach(x=>{ const n=fixGarbled(x.name||x.merchant); if(n!==(x.name||x.merchant)){if(x.name)x.name=n;else x.merchant=n;changed=true} });
+  if(changed) saveAll();
+}
 function migrateV9(){
+  fixGarbledData();
   if(ls('data_version')===APP_DATA_VERSION) return;
   saveAll();
   ls('data_version',APP_DATA_VERSION);
