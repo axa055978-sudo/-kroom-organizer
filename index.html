@@ -466,7 +466,8 @@ function checkImport(){
     const h = location.hash;
     if(!h || !h.startsWith('#import=')) return;
     const b64 = decodeURIComponent(h.slice(8));
-    const json = atob(b64);
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
     const d = JSON.parse(json);
     if(d.fixed) ls('fixed', d.fixed);
     if(d.subs) ls('subs', d.subs);
